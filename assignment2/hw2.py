@@ -41,6 +41,7 @@ class TicketDB:
     # ------------------------------------------------------------------ Part 2: rules and indexes
     
     def init_schema_and_indexes(self) -> None:
+        # Schema validation
         validator = {
             "$jsonSchema": {
                 "bsonType": "object",
@@ -97,6 +98,20 @@ class TicketDB:
             sparse=True,
             name="idx_external_case"
         )
+
+
+        # Partial compound index for the open ticket queue
+        tickets.create_index(
+            [
+                ("building_id", 1),
+                ("priority", 1),
+                ("opened_at", 1),
+                ("ticket_id", 1)
+            ],
+            partialFilterExpression={"status": "open"},
+            name="idx_open_queue"
+        )
+
 
 
 
