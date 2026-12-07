@@ -1,4 +1,3 @@
-from email import errors
 import json
 import os
 from datetime import datetime
@@ -7,7 +6,6 @@ from pymongo.write_concern import WriteConcern
 
 import pymongo
 from bson import json_util
-from sqlalchemy import update
 
 MONGO_URI = os.environ.get("HW2_MONGO_URI", "mongodb://localhost:27017/")
 DB_NAME = os.environ.get("HW2_DB", "hw2_tickets")
@@ -239,8 +237,13 @@ class TicketDB:
         # Query building information
         building = self.db["buildings"].find_one( 
             {"building_id": ticket["building_id"]},
-            {"_id": 0}
-        )
+            {   "_id": 0,
+                "building_id": 1,
+                "name": 1,
+                "contact.name": 1,
+                "contact.phone": 1,
+                "contact.email": 1}
+                )
 
         # Build result dictionary
         result = {
@@ -279,16 +282,73 @@ class TicketDB:
 
     # ------------------------------------------------------------------ Part 3: writes under failure and concurrency
     def close_ticket(self, ticket_id: str, closed_at: datetime) -> bool:
-        # TODO
-        pass
+        collection = self.db["tickets"].with_options(
+            write_concern=WriteConcern(w="majority")
+        )
+
+        # atomic update
+        result = collection.update_one(
+            {"ticket_id": ticket_id, "status": "open"},
+            {"$set": {"status": "closed", "closed_at": closed_at}}
+        )
+
+        # Ticket was successfully closed
+        if result.matched_count == 1:
+            return True
+
+        # Ticket was already closed or does not exist
+        if collection.find_one({"ticket_id": ticket_id}) is None:
+            raise TicketNotFound(f"Ticket with ID {ticket_id} not found.")
+        # if ticket exists but was not open, return False
+        return False
+        
 
     def record_view(self, ticket_id: str) -> None:
-        # TODO
-        pass
+        # set majority write concern
+        collection = self.db["tickets"].with_options(
+            write_concern=WriteConcern(w=1)
+        )
+
+        # atomic increment of view_count
+        result = collection.update_one(
+            {"ticket_id": ticket_id},
+            {"$inc": {"view_count": 1}}
+        )
+
+        # Ticket does not exist
+        if result.matched_count == 0:
+            raise TicketNotFound(f"Ticket with ID {ticket_id} not found.")
 
     def mark_item_done(self, ticket_id: str, index: int) -> None:
-        # TODO
-        pass
+        # set majority write concern
+        collection = self.db["tickets"].with_options(
+            write_concern=WriteConcern(w="majority")
+        )
+
+          # Atomic update of checklist item
+        if index >= 0:
+            result = collection.update_one(
+                {
+                    "ticket_id": ticket_id,
+                    f"checklist.{index}": {"$exists": True}
+                },
+                {"$set": {f"checklist.{index}.done": True}}
+            )
+
+            if result.matched_count == 1:
+                return
+
+          # Check if ticket exists
+        if collection.find_one({"ticket_id": ticket_id}) is None:
+            raise TicketNotFound(
+                f"Ticket with ID {ticket_id} not found."
+            )
+
+        # Invalid index
+        raise IndexError(f"Checklist index {index} is out of bounds.")  
+
+       
+        
 
     # ------------------------------------------------------------------ Part 4: questions over all tickets
     def audit_data_quality(self) -> dict:
