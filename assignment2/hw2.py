@@ -1,0 +1,116 @@
+import os
+from datetime import datetime
+from typing import List, Optional
+
+import pymongo
+from bson import json_util
+
+MONGO_URI = os.environ.get("HW2_MONGO_URI", "mongodb://localhost:27017/")
+DB_NAME = os.environ.get("HW2_DB", "hw2_tickets")
+DEFAULT_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample_data.json")
+
+STATUSES = ("open", "closed")
+PRIORITIES = (1, 2, 3, 4)
+REQUIRED_FIELDS = ("ticket_id", "building_id", "title", "status", "priority", "opened_at")
+MAX_CHECKLIST_ITEMS = 20
+
+
+class InvalidTicket(ValueError):
+    pass
+
+
+class TicketNotFound(Exception):
+    pass
+
+
+def parse_datetime(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")
+
+
+class TicketDB:
+
+    def __init__(self, uri: Optional[str] = None, db_name: Optional[str] = None) -> None:
+        self.client = pymongo.MongoClient(uri or MONGO_URI, serverSelectionTimeoutMS=5000)
+        self.db_name = db_name or DB_NAME
+        if not self.db_name.startswith("hw2_"):
+            raise RuntimeError("Refusing to use database %r: the name must start with 'hw2_'." % self.db_name)
+        self.db = self.client[self.db_name]
+        self.tickets = self.db["tickets"]
+
+    # ------------------------------------------------------------------ Part 2: rules and indexes
+    def init_schema_and_indexes(self) -> None:
+        # TODO
+        pass
+
+    # ------------------------------------------------------------------ Part 1: the layout
+    def load_data(self, path: str = DEFAULT_DATA) -> dict:
+        # TODO
+        pass
+
+    def save_building(self, building_id: str, name: str, contact_name: str, phone: str, email: str) -> None:
+        # TODO
+        pass
+
+    def open_ticket(self, ticket_id: str, building_id: str, title: str, priority: int,
+                    opened_at: datetime, checklist: Optional[List[dict]] = None,
+                    external_case_id: Optional[str] = None) -> str:
+        # TODO
+        pass
+
+    def add_update(self, ticket_id: str, at: datetime, author: str, note: str) -> None:
+        # TODO
+        pass
+
+    def get_ticket(self, ticket_id: Optional[str] = None, *, external_case_id: Optional[str] = None,
+                   history_limit: int = 0) -> dict:
+        # TODO
+        pass
+
+    def get_open_queue(self, building_id: str, limit: Optional[int] = None) -> List[dict]:
+        # TODO
+        pass
+
+    # ------------------------------------------------------------------ Part 3: writes under failure and concurrency
+    def close_ticket(self, ticket_id: str, closed_at: datetime) -> bool:
+        # TODO
+        pass
+
+    def record_view(self, ticket_id: str) -> None:
+        # TODO
+        pass
+
+    def mark_item_done(self, ticket_id: str, index: int) -> None:
+        # TODO
+        pass
+
+    # ------------------------------------------------------------------ Part 4: questions over all tickets
+    def audit_data_quality(self) -> dict:
+        # TODO
+        pass
+
+    def get_building_report(self) -> List[dict]:
+        # TODO
+        pass
+
+    # ------------------------------------------------------------------ supplied: do not change
+    def reset_database(self) -> None:
+        self.client.drop_database(self.db_name)
+
+    def _prepare_legacy_tickets(self, path: str) -> None:
+        self.db.create_collection("tickets")
+        with open(path, encoding="utf-8") as f:
+            data = json_util.loads(f.read())
+        legacy = data.get("legacy_tickets", [])
+        if legacy:
+            self.tickets.insert_many(legacy)
+
+    def setup(self, path: str = DEFAULT_DATA) -> None:
+        self.reset_database()
+        self._prepare_legacy_tickets(path)
+        self.init_schema_and_indexes()
+        self.load_data(path)
+
+
+if __name__ == "__main__":
+    db = TicketDB()
+    db.setup()
