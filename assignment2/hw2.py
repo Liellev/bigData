@@ -82,6 +82,23 @@ class TicketDB:
             validationAction="error"
         )
 
+        # Unique indexes
+        tickets = self.db["tickets"]
+
+        tickets.create_index(
+            "ticket_id",
+            unique=True,
+            name="idx_ticket_id"
+        )
+
+        tickets.create_index(
+            "external_case_id",
+            unique=True,
+            sparse=True,
+            name="idx_external_case"
+        )
+
+
 
     # ------------------------------------------------------------------ Part 1: the layout
     def load_data(self, path: str = DEFAULT_DATA) -> dict:
