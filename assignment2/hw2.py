@@ -217,9 +217,62 @@ class TicketDB:
         pass
 
     # ------------------------------------------------------------------ Part 4: questions over all tickets
+    
+
     def audit_data_quality(self) -> dict:
-        # TODO
-        pass
+        queries = {
+            "missing_field": {
+                "$or": [
+                    {field: {"$exists": False}}
+                    for field in REQUIRED_FIELDS
+                ]
+            },
+
+            "bad_priority": {
+                "priority": {"$exists": True},
+                "$or": [
+                    {
+                        "priority": {
+                            "$not": {"$type": ["int", "long"]}
+                        }
+                    },
+                    {
+                        "priority": {
+                            "$nin": list(PRIORITIES)
+                        }
+                    }
+                ]
+            },
+
+            "bad_status": {
+                "status": {
+                    "$exists": True,
+                    "$nin": list(STATUSES)
+                }
+            },
+
+            "bad_opened_at": {
+                "opened_at": {
+                    "$exists": True,
+                    "$not": {"$type": "date"}
+                }
+            }
+        }
+
+        result = {}
+
+        for category, query in queries.items():
+            cursor = self.tickets.find(
+                query,
+                {"_id": 0, "ticket_id": 1}
+            ).sort("ticket_id", 1)
+
+            result[category] = [
+                doc["ticket_id"] for doc in cursor
+            ]
+
+        return result
+
 
     def get_building_report(self) -> List[dict]:
         # TODO
