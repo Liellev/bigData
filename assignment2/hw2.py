@@ -39,9 +39,49 @@ class TicketDB:
         self.tickets = self.db["tickets"]
 
     # ------------------------------------------------------------------ Part 2: rules and indexes
+    
     def init_schema_and_indexes(self) -> None:
-        # TODO
-        pass
+        validator = {
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": list(REQUIRED_FIELDS),
+                "properties": {
+                    "ticket_id": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "building_id": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "title": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "status": {
+                        "bsonType": "string",
+                        "enum": list(STATUSES)
+                    },
+                    "priority": {
+                        "bsonType": ["int", "long"],
+                        "minimum": min(PRIORITIES),
+                        "maximum": max(PRIORITIES)
+                    },
+                    "opened_at": {
+                        "bsonType": "date"
+                    }
+                }
+            }
+        }
+
+        self.db.command(
+            "collMod",
+            "tickets",
+            validator=validator,
+            validationLevel="moderate",
+            validationAction="error"
+        )
+
 
     # ------------------------------------------------------------------ Part 1: the layout
     def load_data(self, path: str = DEFAULT_DATA) -> dict:
