@@ -40,9 +40,81 @@ class TicketDB:
         self.tickets = self.db["tickets"]
 
     # ------------------------------------------------------------------ Part 2: rules and indexes
+    
     def init_schema_and_indexes(self) -> None:
-        # TODO
-        pass
+        # Schema validation
+        validator = {
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": list(REQUIRED_FIELDS),
+                "properties": {
+                    "ticket_id": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "building_id": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "title": {
+                        "bsonType": "string",
+                        "minLength": 1
+                    },
+                    "status": {
+                        "bsonType": "string",
+                        "enum": list(STATUSES)
+                    },
+                    "priority": {
+                        "bsonType": ["int", "long"],
+                        "minimum": min(PRIORITIES),
+                        "maximum": max(PRIORITIES)
+                    },
+                    "opened_at": {
+                        "bsonType": "date"
+                    }
+                }
+            }
+        }
+
+        self.db.command(
+            "collMod",
+            "tickets",
+            validator=validator,
+            validationLevel="moderate",
+            validationAction="error"
+        )
+
+        # Unique indexes
+        tickets = self.db["tickets"]
+
+        tickets.create_index(
+            "ticket_id",
+            unique=True,
+            name="idx_ticket_id"
+        )
+
+        tickets.create_index(
+            "external_case_id",
+            unique=True,
+            sparse=True,
+            name="idx_external_case"
+        )
+
+
+        # Partial compound index for the open ticket queue
+        tickets.create_index(
+            [
+                ("building_id", 1),
+                ("priority", 1),
+                ("opened_at", 1),
+                ("ticket_id", 1)
+            ],
+            partialFilterExpression={"status": "open"},
+            name="idx_open_queue"
+        )
+
+
+
 
     # ------------------------------------------------------------------ Part 1: the layout
     def load_data(self, path: str = DEFAULT_DATA) -> dict:
@@ -276,9 +348,6 @@ class TicketDB:
 
         return result            
 
-    def get_open_queue(self, building_id: str, limit: Optional[int] = None) -> List[dict]:
-        # TODO
-        pass
 
     # ------------------------------------------------------------------ Part 3: writes under failure and concurrency
     def close_ticket(self, ticket_id: str, closed_at: datetime) -> bool:
@@ -351,13 +420,151 @@ class TicketDB:
         
 
     # ------------------------------------------------------------------ Part 4: questions over all tickets
+    
+
     def audit_data_quality(self) -> dict:
-        # TODO
-        pass
+        queries = {
+            "missing_field": {
+                "$or": [
+                    {field: {"$exists": False}}
+                    for field in REQUIRED_FIELDS
+                ]
+            },
+
+            "bad_priority": {
+                "priority": {"$exists": True},
+                "$or": [
+                    {
+                        "priority": {
+                            "$not": {"$type": ["int", "long"]}
+                        }
+                    },
+                    {
+                        "priority": {
+                            "$nin": list(PRIORITIES)
+                        }
+                    }
+                ]
+            },
+
+            "bad_status": {
+                "status": {
+                    "$exists": True,
+                    "$nin": list(STATUSES)
+                }
+            },
+
+            "bad_opened_at": {
+                "opened_at": {
+                    "$exists": True,
+                    "$not": {"$type": "date"}
+                }
+            }
+        }
+
+        result = {}
+
+        for category, query in queries.items():
+            cursor = self.tickets.find(
+                query,
+                {"_id": 0, "ticket_id": 1}
+            ).sort("ticket_id", 1)
+
+            result[category] = [
+                doc["ticket_id"] for doc in cursor
+            ]
+
+        return result
+
+
 
     def get_building_report(self) -> List[dict]:
-        # TODO
-        pass
+        pipeline = [
+            {
+                "$lookup": {
+                    "from": "tickets",
+                    "localField": "building_id",
+                    "foreignField": "building_id",
+                    "pipeline": [
+                        {
+                            "$group": {
+                                "_id": None,
+
+                                "open": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {"$eq": ["$status", "open"]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+
+                                "closed": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {"$eq": ["$status", "closed"]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+
+                                "urgent_open": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$and": [
+                                                    {"$eq": ["$status", "open"]},
+                                                    {"$eq": ["$priority", 1]}
+                                                ]
+                                            },
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    ],
+                    "as": "counts"
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "building_id": 1,
+                    "name": 1,
+
+                    "open": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.open", 0]},
+                            0
+                        ]
+                    },
+
+                    "closed": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.closed", 0]},
+                            0
+                        ]
+                    },
+
+                    "urgent_open": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.urgent_open", 0]},
+                            0
+                        ]
+                    }
+                }
+            },
+            {
+                "$sort": {"building_id": 1}
+            }
+        ]
+
+        return list(self.db["buildings"].aggregate(pipeline))
+
 
     # ------------------------------------------------------------------ supplied: do not change
     def reset_database(self) -> None:
