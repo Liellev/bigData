@@ -5,7 +5,6 @@ from typing import List, Optional
 
 import pymongo
 from bson import json_util
-from sqlalchemy import update
 
 MONGO_URI = os.environ.get("HW2_MONGO_URI", "mongodb://localhost:27017/")
 DB_NAME = os.environ.get("HW2_DB", "hw2_tickets")
