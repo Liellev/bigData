@@ -40,6 +40,36 @@ class TicketDB:
         self.tickets = self.db["tickets"]
 
     # ------------------------------------------------------------------ Part 2: rules and indexes
+
+    def get_open_queue(self, building_id: str,
+                    limit: Optional[int] = None) -> List[dict]:
+
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be at least 1")
+
+        query = {
+            "building_id": building_id,
+            "status": "open"
+        }
+
+        projection = {
+            "_id": 0,
+            "ticket_id": 1,
+            "title": 1,
+            "priority": 1,
+            "opened_at": 1
+        }
+
+        cursor = self.tickets.find(query, projection).sort([
+            ("priority", 1),
+            ("opened_at", 1),
+            ("ticket_id", 1)
+        ]).hint("idx_open_queue")
+
+        if limit is not None:
+            cursor = cursor.limit(limit)
+
+        return list(cursor)
     
     def init_schema_and_indexes(self) -> None:
         # Schema validation
