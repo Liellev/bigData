@@ -274,9 +274,94 @@ class TicketDB:
         return result
 
 
+
     def get_building_report(self) -> List[dict]:
-        # TODO
-        pass
+        pipeline = [
+            {
+                "$lookup": {
+                    "from": "tickets",
+                    "localField": "building_id",
+                    "foreignField": "building_id",
+                    "pipeline": [
+                        {
+                            "$group": {
+                                "_id": None,
+
+                                "open": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {"$eq": ["$status", "open"]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+
+                                "closed": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {"$eq": ["$status", "closed"]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+
+                                "urgent_open": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$and": [
+                                                    {"$eq": ["$status", "open"]},
+                                                    {"$eq": ["$priority", 1]}
+                                                ]
+                                            },
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    ],
+                    "as": "counts"
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "building_id": 1,
+                    "name": 1,
+
+                    "open": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.open", 0]},
+                            0
+                        ]
+                    },
+
+                    "closed": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.closed", 0]},
+                            0
+                        ]
+                    },
+
+                    "urgent_open": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$counts.urgent_open", 0]},
+                            0
+                        ]
+                    }
+                }
+            },
+            {
+                "$sort": {"building_id": 1}
+            }
+        ]
+
+        return list(self.db["buildings"].aggregate(pipeline))
+
 
     # ------------------------------------------------------------------ supplied: do not change
     def reset_database(self) -> None:
