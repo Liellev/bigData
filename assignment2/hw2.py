@@ -1,9 +1,11 @@
+import json
 import os
 from datetime import datetime
 from typing import List, Optional
 
 import pymongo
 from bson import json_util
+from sqlalchemy import update
 
 MONGO_URI = os.environ.get("HW2_MONGO_URI", "mongodb://localhost:27017/")
 DB_NAME = os.environ.get("HW2_DB", "hw2_tickets")
@@ -44,9 +46,42 @@ class TicketDB:
 
     # ------------------------------------------------------------------ Part 1: the layout
     def load_data(self, path: str = DEFAULT_DATA) -> dict:
-        # TODO
-        pass
+         with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+            buildings = data.get("buildings", [])
+            tickets = data.get("tickets", [])
+            updates = data.get("updates", [])
+            for building in data["buildings"]:
+                self.db["buildings"].update_one(
+                    {"building_id": building["building_id"]},
+                    {"$set": building},
+                    upsert=True
+                )
+            for ticket in data["tickets"]:
+                ticket["opened_at"] = parse_datetime(
+                    ticket["opened_at"]
+                )  
+                if "closed_at" in ticket:
+                    ticket["closed_at"] = parse_datetime(ticket["closed_at"])
+                self.db["tickets"].update_one(
+                    {"ticket_id": ticket["ticket_id"]},
+                    {"$set": ticket},
+                    upsert=True
+                )
+            for update in updates:
+                update["at"] = parse_datetime(update["at"])
 
+                self.db["updates"].update_one(
+                    {"update_id": update["update_id"]},
+                    {"$set": update},
+                        upsert=True
+                    )
+            return {"buildings": len(buildings),
+                 "tickets": len(tickets),
+                   "updates": len(updates)
+                }
+         
+                
     def save_building(self, building_id: str, name: str, contact_name: str, phone: str, email: str) -> None:
         # TODO
         pass
@@ -112,5 +147,6 @@ class TicketDB:
 
 
 if __name__ == "__main__":
+
     db = TicketDB()
     db.setup()
